@@ -16,7 +16,7 @@
 
 ### Domain
 
-Escape Room Adventure is a planned Java 11 text-based escape room game with a Java Swing GUI. Players choose a JSON story template, read room and object descriptions, select object actions, automatically obtain items when they appear, and answer questions.
+Escape Room Adventure is a Java 11 text-based escape room game with a Java Swing GUI. Players choose a JSON story template, read room and object descriptions, select object actions, automatically obtain items when they appear, and answer questions.
 
 The domain follows the team's hand-drawn structure: `Game` owns its `Inventory` and rooms; each `Room` owns its `Interactable` objects, an `ItemLock`, and an independent `TriviaLock`. `Interactable` owns its `Action` objects and has no lock field or lock relationship. `ItemLock` and `TriviaLock` inherit the common identity, description, success text, and unlocked state from `Lock`.
 
@@ -40,7 +40,7 @@ Items configured as initially visible are obtained automatically when their room
 
 The active `Game` keeps every room's object/action state, item locations, inventory, both locks, retained questions, generated values, and escape status. Each item exists exactly once, either in a room or in the inventory. New sessions generate configured values once; save/load preserves those values and the original questions.
 
-Every command outcome follows interactor → assembler → presenter → view model on the Swing EDT → view render, including errors and unchanged results. The inventory and `canMove` are refreshed immediately after automatic acquisition or completion of the last room gate. The existing output `message` carries only that command's result text and newly obtained names; saving, loading, Trivia, and refreshes do not announce held items again.
+Every gameplay command outcome follows interactor → assembler → presenter → view model on the Swing EDT → view render, including errors and unchanged results. The inventory and `canMove` are refreshed immediately after automatic acquisition or completion of the last room gate. The existing output `message` carries only that command's result text and newly obtained names; saving, loading, Trivia, and refreshes do not announce held items again. Read-aloud uses its own controller, output boundary, presenter, and view model.
 
 ### Example Playthrough
 
@@ -48,11 +48,12 @@ Every command outcome follows interactor → assembler → presenter → view mo
 2. Use the key and its tag code to leave. In the Map Room, select the key as the tool for the map cabinet. It holds a transit card. Smooth the wall map to read the line name for the intercom.
 3. On the Departure Platform, insert the transit card into the ticket press before pulling the handle. Use the resulting token and stamped word at the final gate, then choose **Escape**.
 
-**Implementation status:** The Swing application includes a playable three-room laboratory story, new-game setup, item and object interactions, authored questions, and movement. Use **Save** during a game to write progress to `data/savegame.json`. Use **Load** from the menu or during play to resume it. Online Trivia is still pending.
+**Implementation status:** The Swing application includes two selectable versions of the three-room laboratory story: **Abandoned Laboratory**, with authored exit questions, and **Abandoned Laboratory — Trivia Edition**, with an online computing question at the final exit. Players can browse stories and resume their current game, explore objects, collect and use items, unlock doors, answer questions, and escape. Use **Save** during a game to write progress to `data/savegame.json`, and **Load** from the menu or during play to restore it. Selected text in the main game text area can also be read aloud; this feature requires a Voice RSS API key configured through `VOICERSS_API_KEY` and an available audio device.
 
-**Planned features:**
+**Implemented features:**
 
-- Selectable JSON story templates, with an initial three-room escape story on one forward path.
+- Two selectable JSON story templates sharing a three-room escape route, with authored or online exit questions.
+- Story browsing with a way to resume the current session.
 - Text descriptions, option buttons, and answer entry through Swing.
 - Stateful object actions, optional held-tool requirements, and automatic acquisition of appearing items.
 - Automatic acquisition of initially visible items on first room entry, with names shown in the command result.
@@ -60,97 +61,122 @@ Every command outcome follows interactor → assembler → presenter → view mo
 - Independent door-unlock and exit-Trivia requirements, both checked on every departure.
 - Session-consistent generated values and retained template/API questions.
 - Manual JSON saving and validated loading of the complete world.
+- Selected-text read-aloud with stop controls and speech-service error feedback.
 - SOLID responsibilities and Clean Architecture boundaries between entities, use cases, adapters, and Swing.
 
 ---
 
 ## User Stories
 
-### User Story 1: Discover and Obtain Items
+The current application supports **eight player-facing user stories**. These describe player goals; the two selectable game stories are content choices within User Story 1.
 
-**As a player, I want items to enter my inventory when they appear so that I can focus on exploring and meeting the room's item requirements.**
+### User Story 1: Choose a Story and Start Playing
 
-**Acceptance criteria:**
-
-1. A successful action automatically acquires the existing items identified by its `appearingItemIds`, which may be empty.
-2. Before mutation, `Game` validates the current-room target, conditions, actual held tool, effects, and every physical item transfer. A failed check leaves the whole command unchanged.
-3. A valid command atomically applies object changes, records any nonrepeatable completion, marks new items revealed, and transfers the same item objects from the room into the inventory.
-4. Inventory ID checks skip items already held. Repeated actions never create another item copy or repeat its obtained-item notice; other valid state effects may still execute.
-5. Initially visible items are obtained on first entry to the starting room or a new room before its output is assembled. Items in later rooms remain there until entry.
-6. Every item has a globally unique ID and exactly one authoritative location, `ROOM` or `INVENTORY`. The result names only items newly obtained during that command, and the view refreshes the inventory immediately.
-
-### User Story 2: Unlock the Door with All Required Items
-
-**As a player, I want the door to check the items I hold so that I can open it when I have every required item.**
+**As a player, I want to browse the available stories and start the one I choose so that I can play an escape adventure that interests me.**
 
 **Acceptance criteria:**
 
-1. The room's `ItemLock` stores a nonempty `requiredItemIds: Set<String>`.
-2. `Game.useItems(lockId)` resolves the current room's door lock and passes the actual `Inventory` to `ItemLock.tryUnlock(inventory)`.
-3. The lock checks `inventory.containsAll(requiredItemIds)`. A matching item count or a partial match is insufficient.
-4. Success changes only the lock's unlocked state and reports its success text. All held items remain available.
-5. Missing IDs leave the door and inventory unchanged. Retrying an already unlocked door returns a no-op.
-6. Opening the door neither requires passing Trivia first nor moves the player.
+1. I can browse story titles and read the selected story's background before starting it.
+2. The bundled choices are **Abandoned Laboratory** and **Abandoned Laboratory — Trivia Edition**. Both follow the same three-room route; the Trivia Edition uses an online question at the final exit.
+3. Starting a story creates fresh progress in its starting room and replaces the previous session only after setup succeeds. A setup failure shows feedback and preserves any current game.
+4. Browsing stories during a game preserves my progress. **Resume game** returns me to that session without restarting it or requiring a save/load.
 
-### User Story 3: Interact with Objects and Answer Questions
+### User Story 2: Explore Objects and Use Tools
 
-**As a player, I want to choose object actions and answer questions so that I can understand the room and solve its puzzles.**
+**As a player, I want to inspect room objects, choose their actions, and use tools I hold so that I can discover clues and solve the room's puzzles.**
 
 **Acceptance criteria:**
 
-1. The interface displays room/object descriptions, available actions, action results, and lock success text.
-2. `Interactable` stores its identity, descriptions by mode, current state, actions, and completed action IDs. It has no lock field.
-3. An action validates its current-room target, conditions, optional held-tool requirement, completion status, effect targets, and all configured item appearances before applying changes.
-4. Only nonrepeatable actions record their first completion; repeatable actions remain subject to their conditions and may produce further state changes while already held appearance items are skipped.
-5. Invalid choices, incompatible items, and incorrect answers leave the attempted operation unchanged.
-6. API questions are fetched on opening, retained for subsequent attempts, and included in saves. Failed requests permit a retry.
-7. The mandatory exit Trivia can be opened and answered independently of the door's item progress.
-8. Correct and wrong answers, missing questions, API failures, already completed operations, and invalid inputs all produce fresh feedback through the same assembler/presenter/EDT/render path. Passing the last gate immediately refreshes movement availability.
+1. I can read the current room and object descriptions, select an object to see its actions, and return to the room's object list.
+2. Successful actions show their result and update affected object descriptions and available actions.
+3. For an action requiring a tool, I can select an item from my inventory. The action succeeds only with the required tool and puzzle conditions; an invalid attempt shows feedback without partially changing my progress.
+4. A one-time action cannot be completed again. Repeatable actions remain usable when their conditions are satisfied, and using a tool keeps it in my inventory.
 
-### User Story 4: Choose a Story and Explore Rooms
+### User Story 3: Collect Items and Track My Inventory
 
-**As a player, I want to choose a story and move through its rooms so that I can complete the escape.**
+**As a player, I want discovered items to enter my inventory automatically and remain visible there so that I know which items I can use to progress.**
 
 **Acceptance criteria:**
 
-1. Selecting a valid template creates independent runtime state in its configured starting room.
-2. Every room has `nextRoomId: Optional<String>`: a value names the next room and an empty value identifies the final room.
-3. `Game.move()` requires active status and `Room.canLeave()`: `doorLock.isUnlocked() && exitChallenge.isUnlocked()`. If either gate is incomplete, the current room and game status remain unchanged.
-4. A permitted move validates the next room and all entry transfers before changing state, then enters that room and automatically acquires its initially visible items in the same command.
-5. In the final room, the same checks succeed before status becomes `ESCAPED`; unlocking either gate alone never finishes the game.
-6. Escaped games reject further gameplay mutations while remaining available for saving or replacement by start/load.
+1. Items that are initially visible are collected when I first enter their room, including the starting room. Items in rooms I have not reached are not collected early.
+2. When a successful object action reveals an item, it enters my inventory without a separate pickup command.
+3. The inventory immediately shows the names of held items, and the action or room-entry result names only newly obtained items.
+4. Repeating an action never duplicates an item or repeats its acquisition notice. Held items remain available as I move through the story.
 
-### User Story 5: Save and Load Game Progress
+### User Story 4: Unlock the Room's Door
 
-**As a player, I want to save my game and load it later so that I can resume the same session.**
+**As a player, I want to see which items the door requires and unlock it once I hold them all so that I can complete the room's item puzzle.**
 
 **Acceptance criteria:**
 
-1. Saving captures every room, current-room ID, item location, object/action state, both room locks, generated value, retained question, and escape status.
-2. Schema-4 snapshots contain every configured item exactly once with location `ROOM` or `INVENTORY`.
-3. Loading restores saved values and questions and preserves progress whether the item door or exit Trivia was completed first.
-4. A candidate passes schema, template-version, single-path navigation, ID/reference, complete-state, item-location, and lock-state validation before replacing the active game. Older schemas and incompatible template versions are rejected.
-5. Restoration uses the exact saved item locations and performs no room-entry acquisition, HTTP request, random generation, or action replay.
-6. Failed writes preserve the previous save. Missing or invalid saves leave the current session intact and produce a message, including at the main menu.
-7. Loading preserves the saved inventory and presents load feedback without producing new obtained-item notices. Saving and ordinary refreshes also show their own feedback without replaying earlier acquisition notices.
+1. The interface lists the door's required items and marks each one as held or missing.
+2. **Unlock door** becomes available when I hold every required item. Having only some required items, or the same number of unrelated items, does not unlock it.
+3. A successful attempt shows completion feedback and keeps all items in my inventory. An incomplete attempt does not change the door or inventory.
+4. I can unlock the door before or after answering the exit question. Unlocking it does not automatically move me to another room.
+
+### User Story 5: Answer the Exit Question
+
+**As a player, I want to open and answer the room's exit question so that I can complete its question challenge and become eligible to leave.**
+
+**Acceptance criteria:**
+
+1. **Open question** displays the room's authored question or retrieves an online question when the story calls for one. It is available independently of door progress.
+2. I can type an answer or select a supplied choice. The complete selected choice is readable before submission, including long or multiline answers.
+3. Correct answers complete the question challenge. Incorrect answers show feedback and let me retry the same question without losing progress; letter case and surrounding spaces do not affect matching.
+4. An online question is retained once retrieved. Reopening it or submitting another answer does not replace it with a new question. A retrieval failure shows an error and allows another attempt.
+
+### User Story 6: Move Through Rooms and Escape
+
+**As a player, I want to advance after solving each room and escape from the final room so that I can finish the adventure.**
+
+**Acceptance criteria:**
+
+1. **Next room** or **Escape** becomes available only after both the current room's item door and exit question are complete, in either order.
+2. Moving forward enters the next room on the story's route, displays its description and controls, and retains my inventory and earlier progress.
+3. If either requirement is incomplete, I remain in the current room. Opening one lock alone never advances or finishes the game.
+4. In the final room, choosing **Escape** after completing both requirements shows that I have escaped and ends gameplay. I can still save the completed game, load a save, or start another story.
+
+### User Story 7: Save and Load My Progress
+
+**As a player, I want to save my game and load it later so that I can continue the same adventure from where I left off.**
+
+**Acceptance criteria:**
+
+1. **Save** manually writes the current game to the single save slot and confirms success. **Load** is available both before starting a game and during play.
+2. Loading restores the saved story, current room, inventory, object changes, completed actions, door and question progress, and whether I have escaped.
+3. Generated clues and previously opened questions retain their saved values. Loading does not reroll clues, request replacement questions, replay actions, or announce already held items as newly obtained.
+4. A valid save replaces the current session only after it has been fully checked. A missing, damaged, or incompatible save shows feedback and preserves any game already in progress.
+5. A failed save shows feedback while preserving both my current game and the previous successful save.
+
+### User Story 8: Listen to Selected Game Text
+
+**As a player, I want to hear selected game text read aloud and stop it when I choose so that I can listen to descriptions and feedback while playing.**
+
+**Acceptance criteria:**
+
+1. I can select text in the main game text area and choose **Read selected text** to hear that selection when the speech service and audio output are available.
+2. **Stop reading** stops playback and cancels a pending speech request. Starting another reading replaces the previous request or playback.
+3. An empty selection, missing speech-service configuration, or speech/playback failure produces feedback without changing my game progress.
+4. Speech retrieval runs in the background so that the interface remains responsive while I wait for audio.
 
 ---
 
 ## Use Cases
 
-The application has seven focused input boundaries, each with its corresponding interactor. Gameplay commands obtain the current game through the shared `GameContext` rather than storing a game reference that loading could replace.
+The application has eight focused input boundaries, each with its corresponding interactor. Gameplay commands obtain the current game through the shared `GameContext` rather than storing a game reference that loading could replace.
 
 | Use Case | Input and Interactor | Main Flow |
 |----------|----------------------|-----------|
-| Choose a story | `StartGameInputBoundary` / `StartGameInteractor` | `listStories()` lists templates; `start(templateId)` creates an independent game whose starting-room items have been acquired, replaces context after success, and includes those new inventory names in its first output once. |
+| Choose a story | `StartGameInputBoundary` / `StartGameInteractor` | `listStories()` lists templates without discarding the current game; `resume()` returns to it. `start(templateId)` creates an independent game whose starting-room items have been acquired, replaces context after success, and includes those new inventory names in its first output once. |
 | Interact with an object | `InteractInputBoundary` / `InteractInteractor` | `execute(objectId, actionId, itemId)` calls `Game.interact()`; the domain atomically applies the action and acquires its newly appearing room items. |
 | Unlock the item door | `UseItemInputBoundary` / `UseItemInteractor` | `execute(lockId)` calls `Game.useItems()`; the door checks all its required IDs against the actual inventory. |
 | Answer exit Trivia | `TriviaInputBoundary` / `TriviaInteractor` | `open(lockId)` reuses or initializes the question; `submit(lockId, answer)` calls `Game.submitAnswer()` without fetching again. |
 | Move forward or escape | `MoveInputBoundary` / `MoveInteractor` | `execute()` calls `Game.move()`, which checks active status and both room locks, then enters `nextRoomId` and acquires entry-visible items, or sets `ESCAPED` when the link is empty. |
 | Save progress | `SaveGameInputBoundary` / `SaveGameInteractor` | `save()` captures an immutable snapshot and persists it through the save port. |
 | Load progress | `LoadGameInputBoundary` / `LoadGameInteractor` | `load()` reads a save and compatible template, validates a separate restored candidate, then replaces context. |
+| Read selected text | `ReadTextInputBoundary` / `ReadTextInteractor` | `read(text)` retrieves and plays speech for the selection; `stop()` cancels playback and invalidates pending audio. Speech errors use a separate output boundary and view model. |
 
-Every command returns fresh immutable display data through `GameOutputAssembler` and `GameOutputBoundary`, followed by presenter → EDT view-model update → view render. This includes successful actions and automatic acquisition, correct/wrong answers, uninitialized questions, API failures, blocked movement, invalid inputs, and unchanged results. An unavailable operation preserves the affected state while presenting feedback. Post-command inventory and `canMove` are always recomputed; acquiring an item or completing the last gate therefore appears immediately. Start and load work without an existing game; saving requires a current game. Save and load failures preserve the previous game, and failed writing also preserves the previous save.
+Gameplay commands return fresh immutable display data through `GameOutputAssembler` and `GameOutputBoundary`, followed by presenter → EDT view-model update → view render. This includes successful actions and automatic acquisition, correct/wrong answers, uninitialized questions, API failures, blocked movement, invalid inputs, and unchanged results. An unavailable operation preserves the affected state while presenting feedback. Post-command inventory and `canMove` are always recomputed; acquiring an item or completing the last gate therefore appears immediately. Start and load work without an existing game; saving requires a current game. Save and load failures preserve the previous game, and failed writing also preserves the previous save.
 
 ---
 
@@ -184,7 +210,7 @@ The five packages below are unassigned and available for team members to claim. 
 **Shared code and integration:**
 
 - Own `AppBuilder`, the application entry point, and Maven dependency/build configuration. Assemble and inject all five packages, including the same context and save adapter for the relevant interactors.
-- Implement `CommandDispatcher` and `SwingCommandDispatcher` with one serial worker for gameplay, HTTP, and file commands. Set busy and the admission guard before scheduling; queue their release together on the EDT after the presenter update/render, including on failures. Coordinate the EDT contract with Package 4.
+- Implement `CommandDispatcher` and `SwingCommandDispatcher` with one serial worker for gameplay commands, including online Trivia requests and save/load file operations. Set busy and the admission guard before scheduling; queue their release together on the EDT after the presenter update/render, including on failures. Coordinate the EDT contract with Package 4.
 - Own final dependency assembly and the application launch check. Each feature package remains responsible for its own integration behavior.
 
 **Tests and completion:** Reject invalid templates; verify independent sessions, consistent generated clues/answers, and starting-room acquisition before publication. Verify serial execution, repeated-click rejection, responsive UI behavior, and guard release after result rendering. A valid story can be selected and started through the assembled application.
@@ -225,7 +251,7 @@ Implementation contracts and test coverage: [Package 2 notes](docs/package-2-imp
 **Shared code and integration:**
 
 - Own the complete `GameView`: story selection, narrative and object descriptions, inventory, action choices, door requirements, Trivia prompt/answer entry, movement, save/load controls, and feedback.
-- Own `GameController`, inject all seven input boundaries, and route every command through Package 1's `CommandDispatcher`.
+- Own `GameController`, inject the seven gameplay input boundaries, and route gameplay commands through Package 1's `CommandDispatcher`. Read-aloud uses a separate controller and worker.
 - Render only `GameViewState` and immutable output. Rebuild controls after each result, send stable IDs, respect busy state, clear old selections after loading, and label the single movement button Next room or Escape using the output flags.
 - Keep display/event binding in this package; consume output calculations from Package 2 and model updates from Package 4.
 
@@ -284,7 +310,7 @@ Method ownership below defines implementation and testing responsibility. The fi
 | `Room` | Package 2: construction, storage, queries, item lookup/removal, navigation, and `canLeave()`. Package 3: interaction preparation/application, plan validation, and private `StateAccess`. | Package 2 |
 | `GameFactory` | Package 1: construction, `create()`, random generation, and reusable pure template-building helpers. Package 5: `restore()` and saved-state validation, reusing those helpers with saved values. | Package 1 |
 
-- Before parallel implementation, agree on stable IDs, all seven input boundaries, output/configuration/snapshot types, constructor signatures, and component snapshot/restoration contracts. Define shared types early so other packages can use fakes while implementation continues.
+- Before parallel implementation, agree on stable IDs, all eight input boundaries, output/configuration/snapshot types, constructor signatures, and component snapshot/restoration contracts. Define shared types early so other packages can use fakes while implementation continues.
 - Keep each package's behavior tests, error paths, documentation, and feature integration with its owner. Package 1 assembles the application; Package 3 connects the controls; each package verifies its own end-to-end flow.
 - Follow the review expectations in [TeamContract.md](TeamContract.md). Track remaining implementation and integration work together, and rebalance tasks after the first playable flow if the initial complexity estimates differ from actual effort.
 
@@ -327,10 +353,10 @@ Source dependencies point inward: `GameView → GameController → InputBoundary
 | Single Responsibility | Inventory manages membership; objects/actions manage interactions; locks validate their own rules; `Game` coordinates ownership and movement; adapters perform I/O. |
 | Open Closed | New conditions, effects, and external providers implement their existing interfaces. Template tags still require deliberate registration. |
 | Liskov Substitution | Lock subtypes share valid common identity/status operations; only the item subtype accepts inventory and only the Trivia subtype accepts answers. |
-| Interface Segregation | Seven focused input boundaries and separate read-only room facts/mutation capabilities keep clients dependent on the operations they need. |
+| Interface Segregation | Eight focused input boundaries and separate read-only room facts/mutation capabilities keep clients dependent on the operations they need. |
 | Dependency Inversion | Controllers use input interfaces and interactors use their own output/data-access ports. `AppBuilder` constructs and injects concrete implementations. |
 
-All commands, HTTP requests, and file operations run on one serial worker. Every success, error, and no-op completes the assembler/presenter response path. The presenter constructs its new state inside the Swing EDT callback using the view model's current busy value; property-change notifications render fresh text, inventory, actions, and movement availability. The dispatcher's `finally` queues a final EDT callback after the presenter update, clearing view-model busy and releasing the atomic guard together. The result is rendered before another input is accepted. Entities and use cases remain independent of Swing, executors, JSON libraries, file paths, and HTTP responses.
+Gameplay commands, including online Trivia requests and save/load file operations, run on one serial worker. Every gameplay success, error, and no-op completes the assembler/presenter response path. The presenter constructs its new state inside the Swing EDT callback using the view model's current busy value; property-change notifications render fresh text, inventory, actions, and movement availability. The dispatcher's `finally` queues a final EDT callback after the presenter update, clearing view-model busy and releasing the atomic guard together. The result is rendered before another gameplay input is accepted. Read-aloud uses a separate worker and reports errors through its own presenter and view model on the EDT. Entities and use cases remain independent of Swing, executors, JSON libraries, file paths, and HTTP responses.
 
 ---
 
