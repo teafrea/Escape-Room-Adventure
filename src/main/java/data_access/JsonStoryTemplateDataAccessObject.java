@@ -16,7 +16,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/** Reads a directory catalog, or the packaged laboratory story. IDs never become file paths. */
+/** Reads a directory catalog, or the packaged laboratory stories. IDs never become file paths. */
 public final class JsonStoryTemplateDataAccessObject implements StoryTemplateDataAccessInterface {
     private final Path directory;
     private final ObjectMapper json = JsonMapper.builder()
@@ -35,9 +35,11 @@ public final class JsonStoryTemplateDataAccessObject implements StoryTemplateDat
         Map<String, StoryTemplate> stories = new LinkedHashMap<>();
         try {
             if (directory == null) {
-                try (InputStream stream = getClass().getResourceAsStream("/stories/laboratory.json")) {
-                    if (stream == null) throw new IOException("Packaged laboratory story is missing");
-                    add(stories, json.readValue(stream, StoryTemplate.class));
+                for (String resource : List.of("/stories/laboratory.json", "/stories/laboratory-trivia.json")) {
+                    try (InputStream stream = getClass().getResourceAsStream(resource)) {
+                        if (stream == null) throw new IOException("Missing packaged story: " + resource);
+                        add(stories, json.readValue(stream, StoryTemplate.class));
+                    }
                 }
             } else {
                 try (Stream<Path> files = Files.list(directory)) {
