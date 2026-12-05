@@ -167,6 +167,7 @@ class GameViewExplorationTest {
         private Fixture(GameOutputData data) {
             model = new GameViewModel(new GameViewState(data, false));
             GameController controller = new GameController(new StartGameInputBoundary() {
+                @Override public void resume() { }
                 public void listStories() { calls.add("list"); }
                 public void start(String id) { calls.add("start:" + id); afterStart.run(); }
             }, (object, action, item) -> {

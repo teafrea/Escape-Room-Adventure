@@ -22,12 +22,23 @@ public final class GameOutputData {
     private final boolean canMove;
     private final boolean finalRoom;
     private final boolean escaped;
+    private final boolean canResume;
 
     public GameOutputData(Optional<String> roomId, String title, String narrative,
                           Map<String, String> objectDescriptions, List<ItemData> inventory,
                           List<ActionData> actions, List<LockData> locks,
                           Optional<TriviaData> activeTrivia, List<StorySummary> stories,
                           String message, boolean canMove, boolean finalRoom, boolean escaped) {
+        this(roomId, title, narrative, objectDescriptions, inventory, actions, locks, activeTrivia, stories,
+                message, canMove, finalRoom, escaped, false);
+    }
+
+    GameOutputData(Optional<String> roomId, String title, String narrative,
+                   Map<String, String> objectDescriptions, List<ItemData> inventory,
+                   List<ActionData> actions, List<LockData> locks,
+                   Optional<TriviaData> activeTrivia, List<StorySummary> stories,
+                   String message, boolean canMove, boolean finalRoom, boolean escaped, boolean canResume) {
+        this.canResume = canResume;
         this.roomId = Objects.requireNonNull(roomId, "roomId");
         this.title = Objects.requireNonNull(title, "title");
         this.narrative = Objects.requireNonNull(narrative, "narrative");
@@ -58,5 +69,6 @@ public final class GameOutputData {
     public String message() { return message; }
     public boolean canMove() { return canMove; }
     public boolean finalRoom() { return finalRoom; }
+    public boolean canResume() { return canResume; }
     public boolean escaped() { return escaped; }
 }

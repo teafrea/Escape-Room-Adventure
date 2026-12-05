@@ -227,7 +227,11 @@ public final class GameView extends JPanel {
         updateSelection.run();
         optionsPanel.add(row(stories));
         optionsPanel.add(row(textScroll(background)));
-        optionsPanel.add(row(start));
+        if (data.canResume()) {
+            optionsPanel.add(row(start, button("Resume game", "resume", !busy, controller::resume)));
+        } else {
+            optionsPanel.add(row(start));
+        }
     }
 
     private void addActionControls(GameOutputData data, boolean busy, Optional<String> selectedId) {

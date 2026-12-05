@@ -295,6 +295,7 @@ class GameViewTest {
         private Fixture(GameOutputData output) {
             model = new GameViewModel(new GameViewState(output, false));
             GameController controller = new GameController(new StartGameInputBoundary() {
+                @Override public void resume() { }
                 public void listStories() { calls.add("list"); }
                 public void start(String id) { calls.add("start:" + id); }
             }, (object, action, item) -> calls.add("interact:" + object + ":" + action + ":" + item.orElse("none")),

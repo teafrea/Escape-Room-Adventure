@@ -84,6 +84,7 @@ class Package2FlowTest {
                     assembler.fromGame(game, "Explore.", Optional.empty()), false));
             GameOutputBoundary output = data -> model.setState(new GameViewState(data, model.getState().busy()));
             GameController controller = new GameController(new StartGameInputBoundary() {
+                @Override public void resume() { }
                 public void listStories() { }
                 public void start(String id) { }
             }, (object, action, item) -> { }, id -> output.present(assembler.fromGame(game,

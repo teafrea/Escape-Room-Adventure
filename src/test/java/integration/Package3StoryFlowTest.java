@@ -22,6 +22,7 @@ class Package3StoryFlowTest {
         try (AppBuilder app = edt(AppBuilder::new)) {
             edt(() -> { app.listStories(); return null; });
             await(() -> enabled(app, "stories"));
+            assertFalse(edt(() -> enabled(app, "resume")));
             edt(() -> {
                 named(app.view(), "stories", JComboBox.class).setSelectedIndex(0);
                 named(app.view(), "start", JButton.class).doClick(0);
@@ -39,6 +40,14 @@ class Package3StoryFlowTest {
             Matcher clue = Pattern.compile("tag reads (\\d{4})").matcher(lounge);
             assertTrue(clue.find(), "The generated code must be readable in player-facing text");
             String code = clue.group(1);
+
+            click(app, "listStories");
+            await(() -> enabled(app, "resume") && enabled(app, "stories"));
+            click(app, "resume");
+            await(() -> enabled(app, "unlock:lounge-door"));
+            String resumed = edt(() -> narrative(app));
+            assertTrue(resumed.contains("[held] Brass key"));
+            assertFalse(resumed.contains("Obtained:"));
 
             click(app, "unlock:lounge-door");
             click(app, "trivia:lounge-question");

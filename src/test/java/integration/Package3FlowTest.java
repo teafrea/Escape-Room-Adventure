@@ -38,6 +38,7 @@ class Package3FlowTest {
             BiConsumer<DomainResult, Optional<String>> present = (result, activeLock) ->
                     presenter.present(assembler.fromGame(context.requireCurrent(), result.resultText(), activeLock));
             GameController controller = new GameController(new StartGameInputBoundary() {
+                @Override public void resume() { }
                 public void listStories() { }
                 public void start(String id) { }
             }, new InteractInteractor(context, assembler, presenter),

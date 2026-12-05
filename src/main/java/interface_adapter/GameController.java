@@ -30,6 +30,7 @@ public final class GameController {
     }
 
     public void listStories() { commands.dispatch(startGame::listStories); }
+    public void resume() { commands.dispatch(startGame::resume); }
     public void start(String templateId) { commands.dispatch(() -> startGame.start(templateId)); }
     public void interact(String objectId, String actionId, Optional<String> itemId) {
         commands.dispatch(() -> interactObject.execute(objectId, actionId, itemId));

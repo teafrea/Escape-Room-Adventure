@@ -24,10 +24,16 @@ public final class StartGameInteractor implements StartGameInputBoundary {
     public void listStories() {
         GameOutputData data;
         try {
-            data = assembler.fromStories(templates.listTemplates(), "Select a story to begin.");
+            data = assembler.fromStories(templates.listTemplates(), "Select a story to begin.", context.current().isPresent());
         } catch (RuntimeException e) {
             data = failure(e);
         }
+        output.present(data);
+    }
+
+    public void resume() {
+        GameOutputData data = context.current().map(game -> assembler.fromGame(game, "", Optional.empty()))
+                .orElseGet(() -> assembler.fromNoGame("Choose a story or load a game first."));
         output.present(data);
     }
 

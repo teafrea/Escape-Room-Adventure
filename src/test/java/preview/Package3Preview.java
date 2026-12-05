@@ -46,9 +46,10 @@ public final class Package3Preview {
 
     private GameView createView() {
         StartGameInputBoundary start = new StartGameInputBoundary() {
+            @Override public void resume() { publishCurrent("", Optional.empty()); }
             @Override public void listStories() {
                 publish(assembler.fromStories(List.of(new StorySummary("lab", "Abandoned Laboratory",
-                        "Find the clues and escape the laboratory.")), "Select the preview story."));
+                        "Find the clues and escape the laboratory.")), "Select the preview story.", context.current().isPresent()));
             }
             @Override public void start(String templateId) {
                 if (!"lab".equals(templateId)) {

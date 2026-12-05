@@ -67,9 +67,13 @@ public final class GameOutputAssembler {
     }
 
     public GameOutputData fromStories(List<StorySummary> stories, String message) {
+        return fromStories(stories, message, false);
+    }
+
+    public GameOutputData fromStories(List<StorySummary> stories, String message, boolean canResume) {
         return new GameOutputData(Optional.empty(), "Escape Room Adventure", "Choose a story.",
                 Map.of(), List.of(), List.of(), List.of(), Optional.empty(), stories,
-                message, false, false, false);
+                message, false, false, false, canResume);
     }
 
     public GameOutputData fromNoGame(String message) {
