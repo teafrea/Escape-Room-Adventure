@@ -2,11 +2,13 @@ package app;
 
 import data_access.JsonGameSaveDataAccessObject;
 import data_access.JsonStoryTemplateDataAccessObject;
+import data_access.VoiceRssDataAccessObject;
 import interface_adapter.*;
 import java.util.Optional;
 import java.util.Random;
 import use_case.*;
 import view.GameView;
+import view.JavaSoundAudioPlayer;
 import data_access.HttpTriviaDataAccessObject;
 
 /** Composition root for the packages available on main. Construct on the EDT. */
@@ -20,6 +22,8 @@ public final class AppBuilder implements AutoCloseable {
             error -> present(error.getMessage(), Optional.empty()));
     private final GameController controller;
     private final GameView view;
+    private final ReadTextViewModel readTextModel = new ReadTextViewModel();
+    private final ReadTextController readTextController;
 
     public AppBuilder(StoryTemplateDataAccessInterface templates) {
         this(templates, new JsonGameSaveDataAccessObject());
@@ -41,7 +45,31 @@ public final class AppBuilder implements AutoCloseable {
                 trivia, new MoveInteractor(context, assembler, output),
                 new SaveGameInteractor(context, saves, assembler, output),
                 new LoadGameInteractor(context, saves, templates, factory, assembler, output), commands);
-        view = new GameView(controller, model);
+        // Connect the presenter to the read-aloud view model.
+        ReadTextOutputBoundary readTextOutput =
+                new ReadTextPresenter(readTextModel, new SwingUiDispatcher());
+
+        String apiKey = System.getenv("VOICERSS_API_KEY");
+        TextToSpeechInterface speechSource;
+
+        if (apiKey == null || apiKey.isBlank()) {
+            // Report a missing key when the user requests speech.
+            speechSource = text -> {
+                throw new DataAccessException(
+                        "Please configure VOICERSS_API_KEY.");
+            };
+        } else {
+            speechSource = new VoiceRssDataAccessObject(apiKey);
+        }
+
+        // Connect audio generation, playback and presentation.
+        AudioPlayerInterface audioPlayer = new JavaSoundAudioPlayer();
+        ReadTextInputBoundary readText = new ReadTextInteractor(
+                speechSource, audioPlayer, readTextOutput);
+
+        readTextController = new ReadTextController(readText);
+        view = new GameView(
+                controller, model, readTextController, readTextModel);
     }
 
     public AppBuilder() {
@@ -60,6 +88,8 @@ public final class AppBuilder implements AutoCloseable {
         controller.listStories();
     }
     public void close() {
+        // Stop audio and close the read-aloud worker.
+        readTextController.close();
         commands.close();
     }
 }

@@ -4,6 +4,8 @@ import entity.LockKind;
 import interface_adapter.GameController;
 import interface_adapter.GameViewModel;
 import interface_adapter.GameViewState;
+import interface_adapter.ReadTextController;
+import interface_adapter.ReadTextViewModel;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -39,6 +41,10 @@ public final class GameView extends JPanel {
     private final JPanel optionsPanel = new JPanel();
     private final JTextField answerField = new JTextField(20);
     private final PropertyChangeListener modelListener;
+    private final ReadTextController readTextController;
+    private final ReadTextViewModel readTextViewModel;
+    private final PropertyChangeListener readTextListener;
+    private final JLabel readTextError = new JLabel(" ");
     private JComboBox<StorySummary> stories;
     private JComboBox<ToolChoice> tools;
     private JComboBox<String> answerChoices;
@@ -49,9 +55,17 @@ public final class GameView extends JPanel {
     private boolean listening;
 
     public GameView(GameController controller, GameViewModel viewModel) {
+        this(controller, viewModel, null, null);
+    }
+
+    public GameView(GameController controller, GameViewModel viewModel,
+                    ReadTextController readTextController,
+                    ReadTextViewModel readTextViewModel) {
         super(new BorderLayout(12, 12));
         this.controller = Objects.requireNonNull(controller, "controller");
         this.viewModel = Objects.requireNonNull(viewModel, "viewModel");
+        this.readTextController = readTextController;
+        this.readTextViewModel = readTextViewModel;
         setName("gameView");
         setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
         setPreferredSize(new Dimension(900, 680));
@@ -69,13 +83,41 @@ public final class GameView extends JPanel {
         optionsScroll.setPreferredSize(new Dimension(360, 680));
         add(optionsScroll, BorderLayout.EAST);
         modelListener = event -> render(viewModel.getState());
+        readTextListener = event ->
+                readTextError.setText((String) event.getNewValue());
+        if (readTextController != null && readTextViewModel != null) {
+            addReadTextControls();
+        }
         attachListener();
         render(viewModel.getState());
+    }
+
+    private void addReadTextControls() {
+        JButton read = button("Read selected text", "readText", true, () -> {
+            readTextError.setText(" ");
+            // Send only the selected text to the controller.
+            readTextController.read(textArea.getSelectedText());
+        });
+
+        JButton stop = button("Stop reading", "stopReading", true,
+                readTextController::stop);
+
+        readTextError.setName("readTextError");
+        readTextError.getAccessibleContext()
+                .setAccessibleName("Read-aloud error");
+
+        JPanel speechPanel = new JPanel(new BorderLayout());
+        speechPanel.add(row(read, stop), BorderLayout.NORTH);
+        speechPanel.add(readTextError, BorderLayout.SOUTH);
+        add(speechPanel, BorderLayout.SOUTH);
     }
 
     private void attachListener() {
         if (!listening) {
             viewModel.addPropertyChangeListener(modelListener);
+            if (readTextViewModel != null) {
+                readTextViewModel.addPropertyChangeListener(readTextListener);
+            }
             listening = true;
         }
     }
@@ -89,7 +131,14 @@ public final class GameView extends JPanel {
     @Override public void removeNotify() {
         if (listening) {
             viewModel.removePropertyChangeListener(modelListener);
+            if (readTextViewModel != null) {
+                readTextViewModel.removePropertyChangeListener(readTextListener);
+            }
             listening = false;
+        }
+        // Stop reading when the view is removed.
+        if (readTextController != null) {
+            readTextController.stop();
         }
         super.removeNotify();
     }
